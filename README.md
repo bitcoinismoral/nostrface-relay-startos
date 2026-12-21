@@ -13,7 +13,7 @@ NostrFace announces open-weight AI models and datasets as signed Nostr events (N
 
 - **Upstream:** <https://github.com/nostrface/nostrface> (pinned in `Dockerfile`, `NOSTRFACE_COMMIT`)
 - **Wrapper:** https://github.com/bitcoinismoral/nostrface-relay-startos
-- **Icon:** the NostrFace logo, from upstream (MIT; notice in `LICENSE`)
+- **Icon:** the NostrFace logo, from upstream (MIT; notice in `NOTICE`)
 
 ---
 
