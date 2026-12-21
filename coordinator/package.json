@@ -1,0 +1,15 @@
+{
+  "name": "nostrface-coordinator",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Gateway and Gitea sync for the NostrFace relay on StartOS",
+  "bin": { "coordinator": "./src/main.js" },
+  "engines": { "node": ">=22" },
+  "dependencies": {
+    "@nostrface/core": "file:../upstream/packages/core",
+    "nostr-tools": "^2.10.4",
+    "socks-proxy-agent": "^8.0.5",
+    "ws": "^8.18.0"
+  }
+}
