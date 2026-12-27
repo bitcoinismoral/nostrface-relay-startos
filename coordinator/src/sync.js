@@ -34,6 +34,8 @@ const log = {
 const sha = (s) => createHash("sha256").update(s).digest("hex");
 const isCommit = (s) => /^[0-9a-f]{40}$/i.test(s || "");
 const now = () => Math.floor(Date.now() / 1000);
+const errorText = (err) =>
+  err?.message === "fetch failed" ? describe(err) : String(err?.message || err);
 
 /** Files never published from a repo snapshot. */
 function skipRepoFile(p) {
@@ -68,6 +70,17 @@ export class Sync {
   save() {
     writeJson(this.f.sync, this.state);
     writeJson(this.f.listings, this.listings);
+  }
+
+  /** Record an item failure without blocking later repositories or releases. */
+  async tryStep(errors, label, fn) {
+    try {
+      await fn();
+    } catch (err) {
+      const message = `${label}: ${errorText(err)}`;
+      errors.push(message);
+      log.warn(`sync item failed: ${message}`);
+    }
   }
 
   /** Show what the sync is doing right now in the Gitea Sync health check. */
@@ -213,7 +226,7 @@ export class Sync {
 
       // The gateway serves only files listed here: from Gitea's LFS storage
       // when it can, otherwise streamed from these fixed Gitea paths.
-      this.listings[key] = {
+      const listing = {
         modelId,
         title,
         type,
@@ -241,6 +254,7 @@ export class Sync {
         );
       }
       await this.publisher.publish(events);
+      this.listings[key] = listing;
       this.save();
       log.info(`published ${modelId} @ ${revision} -> ${torrent.infoHashV1}`);
       return key;
@@ -250,105 +264,119 @@ export class Sync {
     }
   }
 
-  async syncReleases() {
+  async syncReleases(errors) {
     const repos = await this.gitea.reposWithTopic(this.env.topicReleases);
     for (const repo of repos) {
       const [owner, name] = [repo.owner.login, repo.name];
       const isDataset = (repo.topics || []).includes("dataset");
-      for (const rel of (await this.gitea.releases(owner, name)).reverse()) {
+      let releases;
+      try {
+        releases = await this.gitea.releases(owner, name);
+      } catch (err) {
+        errors.push(`${repo.full_name}: ${errorText(err)}`);
+        log.warn(`sync item failed: ${repo.full_name}: ${errorText(err)}`);
+        continue;
+      }
+      for (const rel of releases.reverse()) {
         const assets = rel.assets || [];
         if (!assets.length) continue;
         const sig = assets.map((a) => `${a.id}:${a.size}`).sort().join(",");
         const sk = `release:${repo.id}:${rel.id}`;
         if (this.state.releases[sk] === sig) continue;
-        const commit = (await this.gitea.tagCommit(owner, name, rel.tag_name)) || rel.tag_name;
-        const meta = await this.gitea.listingMeta(owner, name, rel.tag_name);
-        await this.publishListing({
-          stateKey: `${sk}:${sig}`,
-          modelId: meta.id || `${owner}/${name}`,
-          title: meta.title || rel.name || `${name} ${rel.tag_name}`,
-          type: meta.type === "dataset" || isDataset ? "dataset" : "model",
-          revision: commit,
-          description: meta.description || rel.body || repo.description || "",
-          meta,
-          files: assets.map((a) => ({
-            rel: a.name,
-            size: a.size,
-            giteaPath: Gitea.attachmentPath(owner, name, rel.tag_name, a.name),
-          })),
+        await this.tryStep(errors, `${repo.full_name} release ${rel.tag_name}`, async () => {
+          const commit = (await this.gitea.tagCommit(owner, name, rel.tag_name)) || rel.tag_name;
+          const meta = await this.gitea.listingMeta(owner, name, rel.tag_name);
+          await this.publishListing({
+            stateKey: `${sk}:${sig}`,
+            modelId: meta.id || `${owner}/${name}`,
+            title: meta.title || rel.name || `${name} ${rel.tag_name}`,
+            type: meta.type === "dataset" || isDataset ? "dataset" : "model",
+            revision: commit,
+            description: meta.description || rel.body || repo.description || "",
+            meta,
+            files: assets.map((a) => ({
+              rel: a.name,
+              size: a.size,
+              giteaPath: Gitea.attachmentPath(owner, name, rel.tag_name, a.name),
+            })),
+          });
+          this.state.releases[sk] = sig;
+          this.save();
         });
-        this.state.releases[sk] = sig;
-        this.save();
       }
     }
   }
 
-  async syncRepoFiles() {
+  async syncRepoFiles(errors) {
     const repos = await this.gitea.reposWithTopic(this.env.topicRepo);
     for (const repo of repos) {
-      const [owner, name] = [repo.owner.login, repo.name];
-      if (repo.empty) continue;
-      const commit = await this.gitea.branchCommit(owner, name, repo.default_branch);
-      const sk = `repo:${repo.id}`;
-      if (!commit || this.state.repos[sk] === commit) continue;
-      this.setBusy(`Reading ${repo.full_name}`);
-      const meta = await this.gitea.listingMeta(owner, name, commit);
-      const tree = (await this.gitea.tree(owner, name, commit)).filter((e) => !skipRepoFile(e.path));
-      if (!tree.length) continue;
+      await this.tryStep(errors, repo.full_name, async () => {
+        const [owner, name] = [repo.owner.login, repo.name];
+        if (repo.empty) return;
+        const commit = await this.gitea.branchCommit(owner, name, repo.default_branch);
+        const sk = `repo:${repo.id}`;
+        if (!commit || this.state.repos[sk] === commit) return;
+        this.setBusy(`Reading ${repo.full_name}`);
+        const meta = await this.gitea.listingMeta(owner, name, commit);
+        const tree = (await this.gitea.tree(owner, name, commit)).filter((e) => !skipRepoFile(e.path));
+        if (!tree.length) return;
 
-      // Small blobs are fetched whole: they are either Git LFS pointers (then
-      // the object is read straight from Gitea's storage) or small files.
-      const files = [];
-      let inPlace = 0;
-      for (const e of tree) {
-        const giteaPath = Gitea.mediaPath(owner, name, commit, e.path);
-        if (e.size <= 1024) {
-          const data = await this.gitea.blob(owner, name, e.sha);
-          const ptr = Gitea.parseLfsPointer(data);
-          if (ptr) {
-            const localPath = this.lfsLocal(ptr.oid, ptr.size);
-            if (localPath) inPlace++;
-            files.push({ rel: e.path, size: ptr.size, oid: ptr.oid, localPath, giteaPath });
+        // Small blobs are fetched whole: they are either Git LFS pointers (then
+        // the object is read straight from Gitea's storage) or small files.
+        const files = [];
+        let inPlace = 0;
+        for (const e of tree) {
+          const giteaPath = Gitea.mediaPath(owner, name, commit, e.path);
+          if (e.size <= 1024) {
+            const data = await this.gitea.blob(owner, name, e.sha);
+            const ptr = Gitea.parseLfsPointer(data);
+            if (ptr) {
+              const localPath = this.lfsLocal(ptr.oid, ptr.size);
+              if (localPath) inPlace++;
+              files.push({ rel: e.path, size: ptr.size, oid: ptr.oid, localPath, giteaPath });
+            } else {
+              files.push({ rel: e.path, size: data.length, data, giteaPath });
+            }
           } else {
-            files.push({ rel: e.path, size: data.length, data, giteaPath });
+            files.push({ rel: e.path, size: e.size, giteaPath });
           }
-        } else {
-          files.push({ rel: e.path, size: e.size, giteaPath });
         }
-      }
-      if (inPlace) log.info(`${repo.full_name}: reading ${inPlace} LFS file(s) in place from Gitea's storage`);
+        if (inPlace) log.info(`${repo.full_name}: reading ${inPlace} LFS file(s) in place from Gitea's storage`);
 
-      await this.publishListing({
-        stateKey: `${sk}@${commit}`,
-        modelId: meta.id || `${owner}/${name}`,
-        title: meta.title || repo.full_name,
-        type: meta.type === "dataset" || (repo.topics || []).includes("dataset") ? "dataset" : "model",
-        revision: commit,
-        description: meta.description || repo.description || "",
-        meta,
-        files,
+        await this.publishListing({
+          stateKey: `${sk}@${commit}`,
+          modelId: meta.id || `${owner}/${name}`,
+          title: meta.title || repo.full_name,
+          type: meta.type === "dataset" || (repo.topics || []).includes("dataset") ? "dataset" : "model",
+          revision: commit,
+          description: meta.description || repo.description || "",
+          meta,
+          files,
+        });
+        this.state.repos[sk] = commit;
+        this.save();
       });
-      this.state.repos[sk] = commit;
-      this.save();
     }
   }
 
-  async syncNotes() {
+  async syncNotes(errors) {
     const me = this.me.login;
     const repos = await this.gitea.reposWithTopic(this.env.topicNotes);
     const fresh = [];
     for (const repo of repos) {
-      const issues = await this.gitea.issues(repo.owner.login, repo.name, me);
-      for (const issue of issues) {
-        const sk = `issue:${repo.id}:${issue.number}`;
-        if (this.state.notes[sk]) continue;
-        if (issue.user?.login !== me) continue;
-        const content = [issue.title, issue.body].filter(Boolean).join("\n\n").trim();
-        const tags = (issue.labels || []).map((l) => ["t", String(l.name).toLowerCase()]);
-        const created = Math.min(now(), Math.floor(Date.parse(issue.created_at) / 1000) || now());
-        const ev = this.sign(1, content, tags, created);
-        fresh.push({ sk, ev });
-      }
+      await this.tryStep(errors, `${repo.full_name} notes`, async () => {
+        const issues = await this.gitea.issues(repo.owner.login, repo.name, me);
+        for (const issue of issues) {
+          const sk = `issue:${repo.id}:${issue.number}`;
+          if (this.state.notes[sk]) continue;
+          if (issue.user?.login !== me) continue;
+          const content = [issue.title, issue.body].filter(Boolean).join("\n\n").trim();
+          const tags = (issue.labels || []).map((l) => ["t", String(l.name).toLowerCase()]);
+          const created = Math.min(now(), Math.floor(Date.parse(issue.created_at) / 1000) || now());
+          const ev = this.sign(1, content, tags, created);
+          fresh.push({ sk, ev });
+        }
+      });
     }
     if (!fresh.length) return;
     await this.publisher.publish(fresh.map((x) => x.ev));
@@ -359,6 +387,7 @@ export class Sync {
 
   async cycle() {
     const status = { at: new Date().toISOString(), ok: true, messages: [] };
+    const itemErrors = [];
     this.setBusy("Checking Gitea");
     try {
       await this.publishProfile();
@@ -370,15 +399,19 @@ export class Sync {
         if (!listingsAllowed && (this.env.publishReleases || this.env.publishRepoFiles)) {
           status.messages.push("No onion address chosen, so model and dataset listings are on hold.");
         }
-        if (listingsAllowed && this.env.publishReleases) await this.syncReleases();
-        if (listingsAllowed && this.env.publishRepoFiles) await this.syncRepoFiles();
-        if (this.env.publishNotes) await this.syncNotes();
+        if (listingsAllowed && this.env.publishReleases) await this.syncReleases(itemErrors);
+        if (listingsAllowed && this.env.publishRepoFiles) await this.syncRepoFiles(itemErrors);
+        if (this.env.publishNotes) await this.syncNotes(itemErrors);
       }
     } catch (err) {
       status.ok = false;
-      const msg = err?.message === "fetch failed" ? describe(err) : String(err?.message || err);
+      const msg = errorText(err);
       status.messages.push(msg);
       log.warn("cycle failed:", msg);
+    }
+    if (itemErrors.length) {
+      status.ok = false;
+      status.messages.push(...itemErrors);
     }
     try {
       // A changed mirror list gets your whole history, not just new events.
@@ -391,8 +424,11 @@ export class Sync {
       this.save();
       status.mirrorPending = await this.publisher.flushMirrors();
     } catch (err) {
+      const msg = errorText(err);
+      status.ok = false;
       status.mirrorPending = -1;
-      log.warn("mirror failed:", err?.message || err);
+      status.messages.push(`Public relay mirroring failed: ${msg}`);
+      log.warn("mirror failed:", msg);
     }
     status.listings = Object.keys(this.listings).length;
     status.notes = Object.keys(this.state.notes).length;

@@ -11,7 +11,7 @@ ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 RUN apt-get update \
     && apt-get install -y --no-install-recommends git ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
-    && corepack enable && corepack prepare pnpm@10 --activate
+    && corepack enable && corepack prepare pnpm@10.34.10 --activate
 
 WORKDIR /opt/nf
 RUN git clone "$NOSTRFACE_REPO" upstream \
@@ -30,9 +30,11 @@ RUN pnpm install --frozen-lockfile --ignore-scripts \
         --filter @nostrface/core --filter @nostrface/relay
 
 WORKDIR /opt/nf/coordinator
-COPY coordinator/package.json ./
+COPY coordinator/package.json coordinator/package-lock.json ./
 COPY coordinator/src ./src
-RUN npm install --omit=dev --ignore-scripts --no-audit --no-fund
+COPY coordinator/test ./test
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
+    && npm test
 
 FROM node:22-bookworm-slim
 RUN apt-get update \

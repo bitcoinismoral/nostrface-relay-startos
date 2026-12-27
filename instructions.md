@@ -81,4 +81,5 @@ Keep in mind: whatever you write in release notes, issue text or file names is p
 - **Large files:** files stored with Git LFS (the usual way to keep models in Gitea) are read straight from Gitea's storage, read-only, so they're never copied and need no extra space. Release attachments and non-LFS files are briefly copied while they're hashed, then deleted. Hashing a big model takes a while; **Gitea Sync** shows the progress.
 - **Downloads are only as fast as Tor.** Big models take a while for people to fetch.
 - **Sync Now** checks Gitea immediately; otherwise it checks every 10 minutes (adjustable).
+- **Sync errors:** a problem with one release or repository does not stop the others. **Gitea Sync** names the failed item and the reason. Public relay errors are shown there too. After fixing the problem, use **Sync Now** to retry.
 - **Your Nostr key** is created on install. Back it up with **Reveal Secret Key**, or switch to an existing identity with **Use My Own Key**. Both are under Advanced.

@@ -28,6 +28,7 @@ coordinator/src/
   gitea.js               minimal Gitea API client
   publisher.js           local relay + Tor-only mirror outbox
   env.js / state.js      settings from env; atomic JSON state files
+coordinator/test/        Node unit tests for privacy, sync, state and LFS behavior
 startos/                 StartOS 0.4 package (start-sdk 5.0.1)
 ```
 
@@ -85,9 +86,11 @@ Listings are BEP-52 hybrid torrents built by `@nostrface/core` with **no tracker
 
 Listings are withheld until a non-SSL onion URL is known. `primaryUrl` is restricted to `predicate: hostname ends with .onion && !ssl` with `fallback: false`, so no LAN, mDNS, clearnet or SSL-onion address can be written into an event. When nothing is stored, `main` stores the first non-SSL onion of the `relay` interface (`startos/onion.ts`). The interface is type `ui` so the Tor service defaults new onions to SSL off (it defaults SSL on for `api` interfaces). The `gateway` health check fails with an explanation while only SSL onions exist.
 
+A failed release or repository is recorded in the Gitea Sync health check without preventing later items from publishing. Only successfully published listings are committed to `listings.json`; failed items remain unpublished and are retried on a later cycle.
+
 ## Mirroring
 
-Every published event is queued in `state/outbox.json` (`done` per relay). Each cycle sends pending events to each configured relay over `socks5h://<tor bridge>:9050`, in batches of 50. A permanent refusal (`blocked`/`invalid`/`restricted`/`pow`) is not retried. With no SOCKS address the outbox just waits: there is no direct fallback. When the mirror relay list changes, the whole history of the relay's key is re-queued from the local relay.
+Every published event is queued in `state/outbox.json` (`done` per relay). Each cycle sends pending events to each configured relay over `socks5h://<tor bridge>:9050`, in batches of 50. A permanent refusal (`blocked`/`invalid`/`restricted`/`pow`) is not retried. With no SOCKS address the outbox just waits: there is no direct fallback. When the mirror relay list changes, the whole history of the relay's key is re-queued from the local relay. Mirror processing exceptions mark Gitea Sync unhealthy and include the error in its message.
 
 ## Actions
 
@@ -110,7 +113,7 @@ Every published event is queued in `state/outbox.json` (`done` per relay). Each 
 
 ## Building
 
-Requires `start-cli`, Docker with buildx (and QEMU for the other architecture), Node 22, and network access to GitHub and the npm and Docker registries.
+Requires `start-cli`, Docker with buildx (and QEMU for the other architecture), Node 22, and network access to GitHub and the npm and Docker registries. The image build pins pnpm 10.34.10, installs coordinator dependencies from `coordinator/package-lock.json` with `npm ci`, and runs the coordinator's 14 unit tests before producing an image.
 
 ```sh
 git clone https://github.com/bitcoinismoral/nostrface-relay-startos
@@ -126,8 +129,8 @@ Sideload the `.s9pk` in StartOS from **Sideload** in the main menu. `start-cli` 
 
 ```sh
 git clone https://github.com/nostrface/nostrface upstream && cd upstream
-pnpm install --filter @nostrface/core --filter @nostrface/relay && pnpm --filter @nostrface/core --filter @nostrface/relay build && cd ..
-cd coordinator && npm install && cd ..
+corepack pnpm@10.34.10 install --filter @nostrface/core --filter @nostrface/relay && corepack pnpm@10.34.10 --filter @nostrface/core --filter @nostrface/relay build && cd ..
+cd coordinator && npm ci && npm test && cd ..
 node upstream/server/relay/dist/index.js --port=7284 --host=127.0.0.1 --data=./events.json &
 NF_SECRET_KEY=<64 hex> NF_PUBLIC_URL=http://<x>.onion GITEA_URL=http://127.0.0.1:3000 GITEA_TOKEN=<token> \
   DATA_DIR=./data node coordinator/src/main.js gateway &

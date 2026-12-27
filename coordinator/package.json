@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "scripts": { "test": "node --test test/*.test.js" },
   "description": "Gateway and Gitea sync for the NostrFace relay on StartOS",
   "bin": { "coordinator": "./src/main.js" },
   "engines": { "node": ">=22" },
