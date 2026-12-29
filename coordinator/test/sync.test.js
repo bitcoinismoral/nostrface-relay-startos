@@ -7,11 +7,12 @@ import test from "node:test";
 import { Sync } from "../src/sync.js";
 import { readJson } from "../src/state.js";
 
-const repo = (id, name) => ({
+const repo = (id, name, { owner = "alice", isPrivate = false } = {}) => ({
   id,
   name,
-  full_name: `alice/${name}`,
-  owner: { login: "alice" },
+  full_name: `${owner}/${name}`,
+  owner: { login: owner },
+  private: isPrivate,
   default_branch: "main",
   topics: [],
 });
@@ -20,10 +21,42 @@ const bareSync = () => {
   const sync = Object.create(Sync.prototype);
   sync.state = { releases: {}, repos: {}, notes: {}, mirrorSet: "" };
   sync.listings = {};
+  sync.me = { login: "alice" };
   sync.save = () => {};
   sync.setBusy = () => {};
   return sync;
 };
+
+test("repository discovery excludes other owners and private repositories by default", async () => {
+  const sync = bareSync();
+  sync.env = { publishPrivate: false };
+  sync.gitea = {
+    reposWithTopic: async () => [
+      repo(1, "own-public"),
+      repo(2, "own-private", { isPrivate: true }),
+      repo(3, "other-public", { owner: "mallory" }),
+      repo(4, "other-private", { owner: "mallory", isPrivate: true }),
+      { ...repo(5, "unknown-visibility"), private: undefined },
+    ],
+  };
+  const repos = await sync.reposForTopic("nostrface");
+  assert.deepEqual(repos.map((r) => r.id), [1]);
+});
+
+test("private opt-in admits only the token user's own private repositories", async () => {
+  const sync = bareSync();
+  sync.me = { login: "ALICE" };
+  sync.env = { publishPrivate: true };
+  sync.gitea = {
+    reposWithTopic: async () => [
+      repo(1, "own-public"),
+      repo(2, "own-private", { isPrivate: true }),
+      repo(3, "other-private", { owner: "mallory", isPrivate: true }),
+    ],
+  };
+  const repos = await sync.reposForTopic("nostrface");
+  assert.deepEqual(repos.map((r) => r.id), [1, 2]);
+});
 
 test("a failed release is reported without blocking the next release", async () => {
   const sync = bareSync();

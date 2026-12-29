@@ -75,7 +75,7 @@ export const inputSpec = InputSpec.of({
   mirrorEnabled: Value.toggle({
     name: i18n('Copy to public NostrFace relays'),
     description: i18n(
-      'Send your listings and notes to the relays below, through Tor only, so they show up in NostrFace search.',
+      'Off by default. When enabled, sends your listings, notes, profile and their onion download address to the relays below through Tor. Their contents become public.',
     ),
     default: mirrorDefaults.enabled,
   }),
@@ -105,7 +105,9 @@ export const relaySettings = sdk.Action.withInput(
     description: i18n(
       'Name the relay, set your Nostr profile, decide who may publish, and choose public relays to copy to.',
     ),
-    warning: null,
+    warning: i18n(
+      'Enabling public mirroring publishes signed events and the onion address in their download links to every listed relay. This cannot be reliably undone. Existing events are not withdrawn when mirroring is disabled.',
+    ),
     allowedStatuses: 'any',
     group: null,
     visibility: 'enabled',

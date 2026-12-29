@@ -1,5 +1,7 @@
 # NostrFace Relay
 
+An independent, unofficial package maintained by a NostrFace user; it is not an official NostrFace release and does not imply endorsement by the NostrFace project.
+
 Your own NostrFace relay, reachable only over Tor. It watches your Gitea and publishes what you mark there as signed Nostr events, so people can find and download your models and datasets without learning where your server is.
 
 ## Before you start
@@ -20,7 +22,9 @@ If you have more than one onion address without SSL, **Choose Onion Address** le
 
 ## Choosing what gets published
 
-You decide per repository by adding a **topic** in Gitea (repository **Settings → Topics**):
+Only repositories **owned by the Gitea account whose token you connected** are considered. Repositories belonging to other people or organizations are ignored, even when that token can read them.
+
+You decide which of your eligible repositories to publish by adding a **topic** in Gitea (repository **Settings → Topics**):
 
 | Topic | What gets published |
 | --- | --- |
@@ -31,6 +35,12 @@ You decide per repository by adding a **topic** in Gitea (repository **Settings 
 Add the topic `dataset` as well to list a repository as a dataset instead of a model.
 
 The topic names can be changed in **Connect Gitea**.
+
+### Optional: publishing a private repository
+
+Private repositories are ignored by default, even with one of the topics above. To publish one intentionally, run **Connect Gitea**, enable **Allow private repositories**, save, and make sure that repository carries the relevant topic. Both settings are required.
+
+**Warning:** the repository's listed files, metadata and chosen description become public. Any public mirroring you separately enable also makes the listing and its onion download address public. Publishing cannot be reliably undone.
 
 ### Optional: `nostrface.json`
 
@@ -64,12 +74,15 @@ Run **Relay Address and Key** to see your relay address (`ws://….onion`) and p
 - **Nostr clients** that support Tor can add the relay address to read your notes and listings.
 - **Opening the onion address in Tor Browser** shows an info page with every listing and a `.torrent` file for each.
 
-If **Copy to public NostrFace relays** is on (it is by default), your listings and notes are also sent to the public NostrFace relays through Tor, so they show up in NostrFace search. The download address in each listing is still your onion address.
+**Copy to public NostrFace relays is off by default.** To use it, run **Relay Settings**, review the relay list and warning, then enable it. Your listings, notes and profile are then sent to those public relays through Tor, so they show up in NostrFace search. Existing installations upgrading from a version that mirrored by default must also re-enable it explicitly.
+
+The download address in each listing is still your onion address, so enabling mirroring publishes that onion address and the signed metadata. Disabling mirroring later does not withdraw events already sent.
 
 ## What stays private
 
 - The relay and all file downloads are reachable only through your onion address.
-- Every connection to a public relay goes through Tor. If Tor is down, the relay waits and retries rather than connecting directly.
+- Every connection to a public relay goes through Tor once you enable mirroring. If Tor is down, mirroring waits and retries rather than connecting directly.
+- Other Gitea users cannot make your key publish their repositories. Only repositories owned by your connected Gitea account are eligible, and your private repositories require the separate opt-in described above.
 - Listings name no trackers, and this service never seeds over BitTorrent, so no peer ever sees your IP address.
 - Only files named in a published listing can be downloaded. The rest of Gitea, including private repositories, stays private.
 - Anyone can read from the relay. By default only your key can publish to it (change this in **Relay Settings**).

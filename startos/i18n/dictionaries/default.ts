@@ -19,7 +19,7 @@ const dict = {
   minutes: 15,
   'Connect Gitea': 16,
   'Choose what the relay publishes from Gitea, and how often it checks.': 17,
-  'Anything you publish is public and signed with this relay’s Nostr key. Nostr events cannot be reliably unpublished.': 18,
+  'Anything you publish is public and signed with this relay’s Nostr key, and it cannot be reliably unpublished. Only repositories owned by your Gitea account are eligible. Private repositories are ignored unless you explicitly enable Allow private repositories.': 18,
   'Download Stats': 19,
   'How much of each model has been downloaded through your relay. Only totals are counted: nothing about who downloaded.': 20,
   'Full downloads = data sent ÷ model size, so two people who each fetched half a model count as 1. Only downloads through this relay are counted.': 21,
@@ -65,7 +65,7 @@ const dict = {
   'Other keys allowed to publish': 61,
   'For example the key you use in your own Nostr client.': 62,
   'Copy to public NostrFace relays': 63,
-  'Send your listings and notes to the relays below, through Tor only, so they show up in NostrFace search.': 64,
+  'Off by default. When enabled, sends your listings, notes, profile and their onion download address to the relays below through Tor. Their contents become public.': 64,
   'Public relays': 65,
   'Must be a ws:// or wss:// address': 66,
   'Relay Settings': 67,
@@ -97,6 +97,9 @@ const dict = {
   'Choose Onion Address': 93,
   'Choose which onion address goes into every listing as the download location. Only onion addresses with SSL off are offered, so your IP address is never published. With one such address, it is chosen for you.': 94,
   'Onion address': 95,
+  'Enabling public mirroring publishes signed events and the onion address in their download links to every listed relay. This cannot be reliably undone. Existing events are not withdrawn when mirroring is disabled.': 96,
+  'Allow private repositories': 97,
+  'Off by default. When enabled, private repositories owned by your account can be published if they carry one of the topics above. Everything published is public.': 98,
 } as const
 
 /**

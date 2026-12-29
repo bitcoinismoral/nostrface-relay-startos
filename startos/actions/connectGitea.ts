@@ -45,6 +45,13 @@ export const inputSpec = InputSpec.of({
     default: giteaDefaults.topicRepo,
     patterns: [topicPattern],
   }),
+  publishPrivate: Value.toggle({
+    name: i18n('Allow private repositories'),
+    description: i18n(
+      'Off by default. When enabled, private repositories owned by your account can be published if they carry one of the topics above. Everything published is public.',
+    ),
+    default: giteaDefaults.publishPrivate,
+  }),
   publishNotes: Value.toggle({
     name: i18n('Publish issues as notes'),
     description: i18n(
@@ -84,7 +91,7 @@ export const connectGitea = sdk.Action.withInput(
       'Choose what the relay publishes from Gitea, and how often it checks.',
     ),
     warning: i18n(
-      'Anything you publish is public and signed with this relay’s Nostr key. Nostr events cannot be reliably unpublished.',
+      'Anything you publish is public and signed with this relay’s Nostr key, and it cannot be reliably unpublished. Only repositories owned by your Gitea account are eligible. Private repositories are ignored unless you explicitly enable Allow private repositories.',
     ),
     allowedStatuses: 'any',
     group: null,

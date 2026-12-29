@@ -6,6 +6,7 @@ const giteaShape = z.looseObject({
   token: z.string().nullable().catch(null),
   publishReleases: z.boolean().catch(true),
   publishRepoFiles: z.boolean().catch(true),
+  publishPrivate: z.boolean().catch(false),
   publishNotes: z.boolean().catch(true),
   announceListings: z.boolean().catch(true),
   topicReleases: z.string().min(1).catch('nostrface'),
@@ -29,7 +30,7 @@ const relayShape = z.looseObject({
 })
 
 const mirrorShape = z.looseObject({
-  enabled: z.boolean().catch(true),
+  enabled: z.boolean().catch(false),
   relays: z.array(z.string()).catch(() => [...defaultMirrorRelays]),
 })
 

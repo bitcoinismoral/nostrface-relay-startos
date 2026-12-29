@@ -162,8 +162,19 @@ function decodePath(parts) {
   }
 }
 
-const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url || "/", "http://x");
+async function handleRequest(req, res) {
+  const rawUrl = req.url || "/";
+  if (!rawUrl.startsWith("/") || rawUrl.startsWith("//")) {
+    res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
+    return res.end("bad request");
+  }
+  let url;
+  try {
+    url = new URL(rawUrl, "http://relay.invalid");
+  } catch {
+    res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
+    return res.end("bad request");
+  }
   const parts = url.pathname.split("/").filter(Boolean);
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Referrer-Policy", "no-referrer");
@@ -223,6 +234,15 @@ const server = http.createServer(async (req, res) => {
   }
   res.writeHead(404, { "Content-Type": "text/plain" });
   res.end("not found");
+}
+
+const server = http.createServer((req, res) => {
+  handleRequest(req, res).catch((err) => {
+    log("request failed:", err?.message || String(err));
+    if (res.headersSent) return res.destroy();
+    res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
+    res.end("internal error");
+  });
 });
 
 // ---- WebSocket relay proxy with the write policy --------------------------

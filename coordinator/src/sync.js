@@ -83,6 +83,18 @@ export class Sync {
     }
   }
 
+  /** Only the token user's own repositories; private ones require explicit opt-in. */
+  async reposForTopic(topic) {
+    const repos = await this.gitea.reposWithTopic(topic);
+    const owner = this.me?.login?.toLowerCase();
+    if (!owner) return [];
+    return repos.filter(
+      (repo) =>
+        repo.owner?.login?.toLowerCase() === owner &&
+        (this.env.publishPrivate || repo.private === false),
+    );
+  }
+
   /** Show what the sync is doing right now in the Gitea Sync health check. */
   setBusy(message) {
     const s = readJson(this.f.status, {});
@@ -265,7 +277,7 @@ export class Sync {
   }
 
   async syncReleases(errors) {
-    const repos = await this.gitea.reposWithTopic(this.env.topicReleases);
+    const repos = await this.reposForTopic(this.env.topicReleases);
     for (const repo of repos) {
       const [owner, name] = [repo.owner.login, repo.name];
       const isDataset = (repo.topics || []).includes("dataset");
@@ -308,7 +320,7 @@ export class Sync {
   }
 
   async syncRepoFiles(errors) {
-    const repos = await this.gitea.reposWithTopic(this.env.topicRepo);
+    const repos = await this.reposForTopic(this.env.topicRepo);
     for (const repo of repos) {
       await this.tryStep(errors, repo.full_name, async () => {
         const [owner, name] = [repo.owner.login, repo.name];
@@ -361,7 +373,7 @@ export class Sync {
 
   async syncNotes(errors) {
     const me = this.me.login;
-    const repos = await this.gitea.reposWithTopic(this.env.topicNotes);
+    const repos = await this.reposForTopic(this.env.topicNotes);
     const fresh = [];
     for (const repo of repos) {
       await this.tryStep(errors, `${repo.full_name} notes`, async () => {

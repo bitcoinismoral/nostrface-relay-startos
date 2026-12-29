@@ -1,5 +1,11 @@
 icon.svg is the NostrFace logo, from https://github.com/nostrface/nostrface
-(apps/web/public/logo.svg), used under the MIT License:
+(apps/web/public/logo.svg), used under the MIT License.
+
+NostrFace Relay for StartOS is an independent, unofficial package. Use of the
+NostrFace name and logo does not imply affiliation with or endorsement by the
+NostrFace project. No trademark rights are granted by this notice.
+
+MIT License text for the logo:
 
 Copyright (c) 2026 NostrFace Contributors
 

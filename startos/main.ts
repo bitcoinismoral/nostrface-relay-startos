@@ -83,6 +83,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
     TOPIC_NOTES: gitea.topicNotes,
     PUBLISH_RELEASES: gitea.publishReleases ? '1' : '0',
     PUBLISH_REPO_FILES: gitea.publishRepoFiles ? '1' : '0',
+    PUBLISH_PRIVATE: gitea.publishPrivate ? '1' : '0',
     PUBLISH_NOTES: gitea.publishNotes ? '1' : '0',
     ANNOUNCE_LISTINGS: gitea.announceListings ? '1' : '0',
     POLL_MINUTES: String(gitea.pollMinutes),

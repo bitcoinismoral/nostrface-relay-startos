@@ -91,11 +91,12 @@ export function loadEnv(env = process.env) {
     topicNotes: (env.TOPIC_NOTES || "nostrface-notes").toLowerCase(),
     publishReleases: env.PUBLISH_RELEASES !== "0",
     publishRepoFiles: env.PUBLISH_REPO_FILES !== "0",
+    publishPrivate: env.PUBLISH_PRIVATE === "1",
     publishNotes: env.PUBLISH_NOTES !== "0",
     announceListings: env.ANNOUNCE_LISTINGS !== "0",
     pollMs: Math.max(1, Number(env.POLL_MINUTES || 10)) * 60_000,
 
-    mirrorEnabled: env.MIRROR_ENABLED !== "0",
+    mirrorEnabled: env.MIRROR_ENABLED === "1",
     mirrorRelays: list(env.MIRROR_RELAYS),
     torSocks: env.TOR_SOCKS || "",
   };

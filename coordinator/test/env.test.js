@@ -21,6 +21,19 @@ test("withScheme adds only the missing HTTP scheme", () => {
   assert.equal(withScheme(""), null);
 });
 
+test("private publishing and public mirroring require explicit opt-in", () => {
+  const defaults = loadEnv({ NF_SECRET_KEY: secret });
+  assert.equal(defaults.publishPrivate, false);
+  assert.equal(defaults.mirrorEnabled, false);
+  const enabled = loadEnv({
+    NF_SECRET_KEY: secret,
+    PUBLISH_PRIVATE: "1",
+    MIRROR_ENABLED: "1",
+  });
+  assert.equal(enabled.publishPrivate, true);
+  assert.equal(enabled.mirrorEnabled, true);
+});
+
 test("loadEnv withholds listings for a non-onion public URL and trims the token", () => {
   const env = loadEnv({
     NF_SECRET_KEY: secret,
